@@ -338,11 +338,13 @@ class ConverterApp(tk.Tk):
         self.var_authors = tk.IntVar(value=1)
         self.var_header = tk.IntVar(value=1)
         self.var_numbered = tk.IntVar(value=0)
+        self.var_extra = tk.IntVar(value=0)
 
         for var, text in (
             (self.var_authors, "Добавлять метки авторов перед сообщениями"),
             (self.var_header, "Заголовок с именем файла и датой"),
             (self.var_numbered, "Нумеровать сообщения"),
+            (self.var_extra, "Включать ссылки, размышления и частичные чтения"),
         ):
             cb = ttk.Checkbutton(body2, text=text, variable=var,
                                  command=self._refresh_preview_safe)
@@ -535,7 +537,8 @@ class ConverterApp(tk.Tk):
         self._log("── Новый анализ: %s" % self._source_path)
 
         try:
-            res = core.analyze(self._source_path, log=self._log)
+            res = core.analyze(self._source_path, log=self._log,
+                               include_extra=bool(self.var_extra.get()))
         except Exception as e:
             self._busy = False
             self._set_progress(0)
@@ -565,8 +568,8 @@ class ConverterApp(tk.Tk):
             return
 
         self._set_status(
-            "Готово к экспорту: %d сообщений · способ: %s · кодировка: %s"
-            % (res.total, res.method_label(), res.encoding), "ok")
+            "Готово к экспорту: %d сообщений (ссылки: %d, файлы: %d, размышления: %d) · способ: %s · кодировка: %s"
+            % (res.total, res.link_count, res.file_count, res.think_count, res.method_label(), res.encoding), "ok")
         self.btn_save.config(state="normal")
         self.after(900, lambda: self._set_progress(0))
 

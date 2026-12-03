@@ -413,6 +413,10 @@ h3, .h3 { font-size: var(--fs-h3); font-weight: 590; line-height: 1.3; letter-sp
               <input type="checkbox" id="optNumbered" />
               <label for="optNumbered">Нумеровать сообщения</label>
             </div>
+            <div class="check-row">
+              <input type="checkbox" id="optExtra" />
+              <label for="optExtra">Включать ссылки, размышления и частичные чтения</label>
+            </div>
             <div class="opt-grid">
               <div class="field">
                 <label for="optReq">Метка «ты»</label>
@@ -545,6 +549,10 @@ h3, .h3 { font-size: var(--fs-h3); font-weight: 590; line-height: 1.3; letter-sp
   var DEFAULT_RESPONSE_LABEL = '(я)';
   var DEFAULT_SEARCH_LABEL = '(поиск)';
   var DEFAULT_FILE_LABEL = '(файл)';
+  var DEFAULT_LINK_LABEL = '(ссылка)';
+  var DEFAULT_THINK_LABEL = '(размышление)';
+  var DEFAULT_PARTIAL_LABEL = '(файл прочитан частично)';
+  var DEFAULT_OTHER_LABEL = '(фрагмент)';
   var UNKNOWN_LABEL = 'Сообщение';
   var METHOD_LABELS = {
     json: 'JSON',
@@ -563,6 +571,10 @@ h3, .h3 { font-size: var(--fs-h3); font-weight: 590; line-height: 1.3; letter-sp
       responseCount: 0,
       searchCount: 0,
       fileCount: 0,
+      linkCount: 0,
+      thinkCount: 0,
+      partialCount: 0,
+      otherCount: 0,
       unknownCount: 0,
       skippedEmpty: 0
     };
@@ -575,6 +587,10 @@ h3, .h3 { font-size: var(--fs-h3); font-weight: 590; line-height: 1.3; letter-sp
     if (role === 'response') { return respLabel; }
     if (role === 'tool_search') { return DEFAULT_SEARCH_LABEL; }
     if (role === 'tool_file') { return DEFAULT_FILE_LABEL; }
+    if (role === 'tool_link') { return DEFAULT_LINK_LABEL; }
+    if (role === 'thinking') { return DEFAULT_THINK_LABEL; }
+    if (role === 'tool_partial') { return DEFAULT_PARTIAL_LABEL; }
+    if (role === 'tool_other') { return DEFAULT_OTHER_LABEL; }
     return UNKNOWN_LABEL;
   }
 
@@ -595,6 +611,10 @@ h3, .h3 { font-size: var(--fs-h3); font-weight: 590; line-height: 1.3; letter-sp
     else if (role === 'response') { res.responseCount++; }
     else if (role === 'tool_search') { res.searchCount++; }
     else if (role === 'tool_file') { res.fileCount++; }
+    else if (role === 'tool_link') { res.linkCount++; }
+    else if (role === 'thinking') { res.thinkCount++; }
+    else if (role === 'tool_partial') { res.partialCount++; }
+    else if (role === 'tool_other') { res.otherCount++; }
     else { res.unknownCount++; }
   }
 
@@ -657,6 +677,35 @@ h3, .h3 { font-size: var(--fs-h3); font-weight: 590; line-height: 1.3; letter-sp
               }
               var fText = names.join('\n').trim();
               if (fText) { appendMessage(res, 'tool_file', fText); }
+              else { res.skippedEmpty++; }
+            } else if (res.includeExtra && ftype === 'READ_LINK') {
+              var lres = frag.results;
+              var lblocks = [];
+              if (Array.isArray(lres)) {
+                for (var lI = 0; lI < lres.length; lI++) {
+                  var lr = lres[lI];
+                  if (!lr || typeof lr !== 'object') { continue; }
+                  var ltitle = (lr.title || '').toString().trim();
+                  var lurl = (lr.url || '').toString().trim();
+                  if (ltitle || lurl) {
+                    lblocks.push('  • ' + (ltitle || lurl) + (ltitle && lurl ? '\n    ' + lurl : ''));
+                  }
+                }
+              }
+              var lText = lblocks.join('\n').trim();
+              if (lText) { appendMessage(res, 'tool_link', lText); }
+              else { res.skippedEmpty++; }
+            } else if (res.includeExtra && ftype === 'THINK') {
+              var th = frag.content;
+              if (typeof th === 'string' && th.trim()) { appendMessage(res, 'thinking', th.trim()); }
+              else { res.skippedEmpty++; }
+            } else if (res.includeExtra && ftype === 'PARTIAL_FILE_READ') {
+              var pratio = frag.ratio;
+              if (typeof pratio === 'number') { appendMessage(res, 'tool_partial', 'Прочитано частично: ' + pratio.toFixed(1) + '%'); }
+              else { res.skippedEmpty++; }
+            } else if (res.includeExtra && ftype !== 'REQUEST' && ftype !== 'RESPONSE' && ftype !== 'SEARCH' && ftype !== 'FILE') {
+              var oc = frag.content;
+              if (typeof oc === 'string' && oc.trim()) { appendMessage(res, 'tool_other', '[' + ftype + ']\n' + oc.trim()); }
               else { res.skippedEmpty++; }
             }
           }
@@ -737,8 +786,9 @@ h3, .h3 { font-size: var(--fs-h3); font-weight: 590; line-height: 1.3; letter-sp
     }
   }
 
-  function analyzeText(text, log) {
+  function analyzeText(text, log, opts) {
     var res = newResult();
+    res.includeExtra = !!(opts && opts.includeExtra);
     res.sourceSize = text.length;
 
     var parsed = false;
@@ -987,6 +1037,7 @@ h3, .h3 { font-size: var(--fs-h3); font-weight: 590; line-height: 1.3; letter-sp
     optAuthors: document.getElementById('optAuthors'),
     optHeader: document.getElementById('optHeader'),
     optNumbered: document.getElementById('optNumbered'),
+    optExtra: document.getElementById('optExtra'),
     optReq: document.getElementById('optReq'),
     optResp: document.getElementById('optResp'),
     btnDownload: document.getElementById('btnDownload'),
@@ -1042,6 +1093,7 @@ h3, .h3 { font-size: var(--fs-h3); font-weight: 590; line-height: 1.3; letter-sp
         if (typeof saved.authors === 'boolean') { els.optAuthors.checked = saved.authors; }
         if (typeof saved.header === 'boolean') { els.optHeader.checked = saved.header; }
         if (typeof saved.numbered === 'boolean') { els.optNumbered.checked = saved.numbered; }
+        if (typeof saved.extra === 'boolean') { els.optExtra.checked = saved.extra; }
         if (typeof saved.req === 'string') { els.optReq.value = saved.req; }
         if (typeof saved.resp === 'string') { els.optResp.value = saved.resp; }
         if (typeof saved.fmt === 'string' && CC.OUTPUT_FORMATS.indexOf(saved.fmt) !== -1) { state.outFormat = saved.fmt; }
@@ -1054,6 +1106,7 @@ h3, .h3 { font-size: var(--fs-h3); font-weight: 590; line-height: 1.3; letter-sp
         authors: els.optAuthors.checked,
         header: els.optHeader.checked,
         numbered: els.optNumbered.checked,
+        extra: els.optExtra.checked,
         req: els.optReq.value,
         resp: els.optResp.value,
         fmt: state.outFormat
@@ -1204,7 +1257,7 @@ h3, .h3 { font-size: var(--fs-h3); font-weight: 590; line-height: 1.3; letter-sp
       window.setTimeout(function () {
         try {
           var dec = CC.decodeBytes(new Uint8Array(ev.target.result));
-          var res = CC.analyzeText(dec.text, function (m) { console.log('[converter]', m); });
+          var res = CC.analyzeText(dec.text, function (m) { console.log('[converter]', m); }, { includeExtra: els.optExtra.checked });
           res.encoding = dec.encoding;
           state.result = res;
           state.fileName = file.name;
@@ -1282,7 +1335,7 @@ h3, .h3 { font-size: var(--fs-h3); font-weight: 590; line-height: 1.3; letter-sp
 
   function loadSample() {
     hideAlert();
-    var res = CC.analyzeText(SAMPLE_JSON, function (m) { console.log('[converter]', m); });
+    var res = CC.analyzeText(SAMPLE_JSON, function (m) { console.log('[converter]', m); }, { includeExtra: els.optExtra.checked });
     state.result = res;
     state.fileName = SAMPLE_NAME;
     els.fileInput.value = '';

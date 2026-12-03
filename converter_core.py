@@ -27,7 +27,25 @@ DEFAULT_REQUEST_LABEL = "(ты)"
 DEFAULT_RESPONSE_LABEL = "(я)"
 DEFAULT_SEARCH_LABEL = "(поиск)"
 DEFAULT_FILE_LABEL = "(файл)"
+DEFAULT_LINK_LABEL = "(ссылка)"
+DEFAULT_THINK_LABEL = "(размышление)"
+DEFAULT_PARTIAL_LABEL = "(файл прочитан частично)"
+DEFAULT_OTHER_LABEL = "(фрагмент)"
 UNKNOWN_LABEL = "Сообщение"
+
+
+def _label_for(role, request_label, response_label, search_label, file_label,
+               link_label, think_label, partial_label, other_label):
+    return {
+        "request": request_label,
+        "response": response_label,
+        "tool_search": search_label,
+        "tool_file": file_label,
+        "tool_link": link_label,
+        "thinking": think_label,
+        "tool_partial": partial_label,
+        "tool_other": other_label,
+    }.get(role, UNKNOWN_LABEL)
 
 _METHOD_LABELS = {
     "json": "JSON",
@@ -49,8 +67,13 @@ class ConversionResult(object):
         self.response_count = 0
         self.search_count = 0
         self.file_count = 0
+        self.link_count = 0
+        self.think_count = 0
+        self.partial_count = 0
+        self.other_count = 0
         self.unknown_count = 0
         self.skipped_empty = 0
+        self.include_extra = False
 
     @property
     def total(self):
@@ -113,6 +136,14 @@ def _append_message(res, role, text):
         res.search_count += 1
     elif role == "tool_file":
         res.file_count += 1
+    elif role == "tool_link":
+        res.link_count += 1
+    elif role == "thinking":
+        res.think_count += 1
+    elif role == "tool_partial":
+        res.partial_count += 1
+    elif role == "tool_other":
+        res.other_count += 1
     else:
         res.unknown_count += 1
 
@@ -174,6 +205,43 @@ def _walk_for_fragments(obj, res, log, path="root", depth=0):
                         text = "\n".join(names).strip() if names else ""
                         if text:
                             _append_message(res, "tool_file", text)
+                        else:
+                            res.skipped_empty += 1
+                    elif res.include_extra and ftype == "READ_LINK":
+                        results = frag.get("results")
+                        blocks = []
+                        if isinstance(results, list):
+                            for r in results:
+                                if not isinstance(r, dict):
+                                    continue
+                                title = str(r.get("title") or "").strip()
+                                url = str(r.get("url") or "").strip()
+                                if title or url:
+                                    line = "  • " + (title if title else url)
+                                    if title and url:
+                                        line += "\n    " + url
+                                    blocks.append(line)
+                        text = "\n".join(blocks).strip()
+                        if text:
+                            _append_message(res, "tool_link", text)
+                        else:
+                            res.skipped_empty += 1
+                    elif res.include_extra and ftype == "THINK":
+                        content = frag.get("content", "")
+                        if isinstance(content, str) and content.strip():
+                            _append_message(res, "thinking", content.strip())
+                        else:
+                            res.skipped_empty += 1
+                    elif res.include_extra and ftype == "PARTIAL_FILE_READ":
+                        ratio = frag.get("ratio")
+                        if isinstance(ratio, (int, float)):
+                            _append_message(res, "tool_partial", "Прочитано частично: %.1f%%" % float(ratio))
+                        else:
+                            res.skipped_empty += 1
+                    elif res.include_extra and ftype not in ("REQUEST", "RESPONSE", "SEARCH", "FILE"):
+                        content = frag.get("content", "")
+                        if isinstance(content, str) and content.strip():
+                            _append_message(res, "tool_other", "[%s]\n%s" % (ftype, content.strip()))
                         else:
                             res.skipped_empty += 1
             for key in obj.keys():
@@ -245,7 +313,7 @@ def _extract_by_regex(text, res, log):
         _append_message(res, role, _decode_json_fragment(raw))
 
 
-def analyze(path, log=None):
+def analyze(path, log=None, include_extra=False):
     """Полный разбор файла. Возвращает ConversionResult.
 
     Исключения файловой системы (нет файла и т.п.) пробрасываются наружу.
@@ -264,7 +332,8 @@ def analyze(path, log=None):
         data = _try_recover(text, res, log)
 
     if data is not None:
-        _walk_for_fragments(data, res, log)
+        res.include_extra = bool(include_extra)
+    _walk_for_fragments(data, res, log)
 
     if not res.messages:
         if data is not None:
@@ -275,8 +344,9 @@ def analyze(path, log=None):
 
     _log(
         log,
-        "📊 Итого: %d сообщений (ты: %d, я: %d, без метки: %d, пустых пропущено: %d)."
-        % (res.total, res.request_count, res.response_count, res.unknown_count, res.skipped_empty),
+        "📊 Итого: %d сообщений (ты: %d, я: %d, поиск: %d, файлы: %d, ссылки: %d, размышления: %d, прочее: %d, пустых: %d)."
+        % (res.total, res.request_count, res.response_count, res.search_count, res.file_count,
+           res.link_count, res.think_count, res.other_count, res.skipped_empty),
     )
     return res
 
@@ -295,6 +365,10 @@ def format_output(
     response_label=DEFAULT_RESPONSE_LABEL,
     search_label=DEFAULT_SEARCH_LABEL,
     file_label=DEFAULT_FILE_LABEL,
+    link_label=DEFAULT_LINK_LABEL,
+    think_label=DEFAULT_THINK_LABEL,
+    partial_label=DEFAULT_PARTIAL_LABEL,
+    other_label=DEFAULT_OTHER_LABEL,
     when=None,
 ):
     """Собирает итоговый текст в том же духе, что и старые версии.
@@ -323,6 +397,14 @@ def format_output(
                 label = search_label
             elif role == "tool_file":
                 label = file_label
+            elif role == "tool_link":
+                label = link_label
+            elif role == "thinking":
+                label = think_label
+            elif role == "tool_partial":
+                label = partial_label
+            elif role == "tool_other":
+                label = other_label
             else:
                 label = UNKNOWN_LABEL
             if numbering:
@@ -363,22 +445,17 @@ def format_output_csv(res, include_authors=True,
                       request_label=DEFAULT_REQUEST_LABEL,
                       response_label=DEFAULT_RESPONSE_LABEL,
                       search_label=DEFAULT_SEARCH_LABEL,
-                      file_label=DEFAULT_FILE_LABEL):
+                      file_label=DEFAULT_FILE_LABEL,
+                      link_label=DEFAULT_LINK_LABEL,
+                      think_label=DEFAULT_THINK_LABEL,
+                      partial_label=DEFAULT_PARTIAL_LABEL,
+                      other_label=DEFAULT_OTHER_LABEL):
     """Таблица сообщений: №;Автор;Текст. «;» и BOM — чтобы Excel открывал сразу."""
     rows = []
     rows.append("№;Автор;Текст" if include_authors else "№;Текст")
     for i, m in enumerate(res.messages, 1):
         if include_authors:
-            if m["role"] == "request":
-                label = request_label
-            elif m["role"] == "response":
-                label = response_label
-            elif m["role"] == "tool_search":
-                label = search_label
-            elif m["role"] == "tool_file":
-                label = file_label
-            else:
-                label = UNKNOWN_LABEL
+            label = _label_for(m["role"], request_label, response_label, search_label, file_label, link_label, think_label, partial_label, other_label)
             rows.append("%d;%s;%s" % (i, _csv_escape(label), _csv_escape(m["text"])))
         else:
             rows.append("%d;%s" % (i, _csv_escape(m["text"])))
@@ -389,7 +466,11 @@ def format_output_md(res, source_name, include_header=True, include_authors=True
                      numbering=False, request_label=DEFAULT_REQUEST_LABEL,
                      response_label=DEFAULT_RESPONSE_LABEL,
                      search_label=DEFAULT_SEARCH_LABEL,
-                     file_label=DEFAULT_FILE_LABEL, when=None):
+                     file_label=DEFAULT_FILE_LABEL,
+                     link_label=DEFAULT_LINK_LABEL,
+                     think_label=DEFAULT_THINK_LABEL,
+                     partial_label=DEFAULT_PARTIAL_LABEL,
+                     other_label=DEFAULT_OTHER_LABEL, when=None):
     """Markdown-версия переписки (мостик к DOCX и вставкам на сайты)."""
     lines = []
     if include_header:
@@ -400,16 +481,7 @@ def format_output_md(res, source_name, include_header=True, include_authors=True
         lines.append("")
     for i, m in enumerate(res.messages, 1):
         if include_authors:
-            if m["role"] == "request":
-                label = request_label
-            elif m["role"] == "response":
-                label = response_label
-            elif m["role"] == "tool_search":
-                label = search_label
-            elif m["role"] == "tool_file":
-                label = file_label
-            else:
-                label = UNKNOWN_LABEL
+            label = _label_for(m["role"], request_label, response_label, search_label, file_label, link_label, think_label, partial_label, other_label)
             head = ("=== %d. %s ===" % (i, label)) if numbering else ("=== %s ===" % label)
             lines.append("**%s**" % head)
         elif numbering:
@@ -447,7 +519,11 @@ def format_output_html(res, source_name, include_header=True, include_authors=Tr
                        request_label=DEFAULT_REQUEST_LABEL,
                        response_label=DEFAULT_RESPONSE_LABEL,
                        search_label=DEFAULT_SEARCH_LABEL,
-                       file_label=DEFAULT_FILE_LABEL, when=None):
+                       file_label=DEFAULT_FILE_LABEL,
+                       link_label=DEFAULT_LINK_LABEL,
+                       think_label=DEFAULT_THINK_LABEL,
+                       partial_label=DEFAULT_PARTIAL_LABEL,
+                       other_label=DEFAULT_OTHER_LABEL, when=None):
     """Самодостаточная HTML-страница переписки (её же можно печатать в PDF)."""
     esc = html.escape
     stamp = when or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -470,16 +546,7 @@ def format_output_html(res, source_name, include_header=True, include_authors=Tr
         cls = {"request": "req", "response": "resp", "tool_search": "srch",
                "tool_file": "file"}.get(m["role"], "unk")
         if include_authors:
-            if m["role"] == "request":
-                label = request_label
-            elif m["role"] == "response":
-                label = response_label
-            elif m["role"] == "tool_search":
-                label = search_label
-            elif m["role"] == "tool_file":
-                label = file_label
-            else:
-                label = UNKNOWN_LABEL
+            label = _label_for(m["role"], request_label, response_label, search_label, file_label, link_label, think_label, partial_label, other_label)
             parts.append('<article class="msg %s"><div class="lbl">%s</div>'
                          '<div class="txt">%s</div></article>'
                          % (cls, esc(label), esc(m["text"])))
@@ -502,30 +569,29 @@ def format_any(fmt, res, source_name, include_header=True, include_authors=True,
                numbering=False, request_label=DEFAULT_REQUEST_LABEL,
                response_label=DEFAULT_RESPONSE_LABEL,
                search_label=DEFAULT_SEARCH_LABEL,
-               file_label=DEFAULT_FILE_LABEL, when=None):
+               file_label=DEFAULT_FILE_LABEL,
+               link_label=DEFAULT_LINK_LABEL,
+               think_label=DEFAULT_THINK_LABEL,
+               partial_label=DEFAULT_PARTIAL_LABEL,
+               other_label=DEFAULT_OTHER_LABEL, when=None):
     """Единый вход для всех форматов вывода."""
     fmt = (fmt or "txt").lower()
+    labels = dict(request_label=request_label, response_label=response_label,
+                  search_label=search_label, file_label=file_label,
+                  link_label=link_label, think_label=think_label,
+                  partial_label=partial_label, other_label=other_label)
     if fmt == "csv":
-        return format_output_csv(res, include_authors=include_authors,
-                                 request_label=request_label,
-                                 response_label=response_label,
-                                 search_label=search_label, file_label=file_label)
+        return format_output_csv(res, include_authors=include_authors, **labels)
     if fmt == "md":
         return format_output_md(res, source_name, include_header=include_header,
                                 include_authors=include_authors, numbering=numbering,
-                                request_label=request_label,
-                                response_label=response_label,
-                                search_label=search_label, file_label=file_label, when=when)
+                                when=when, **labels)
     if fmt == "html":
         return format_output_html(res, source_name, include_header=include_header,
-                                  include_authors=include_authors,
-                                  request_label=request_label,
-                                  response_label=response_label,
-                                  search_label=search_label, file_label=file_label, when=when)
+                                  include_authors=include_authors, when=when, **labels)
     return format_output(res, source_name, include_header=include_header,
                          include_authors=include_authors, numbering=numbering,
-                         request_label=request_label, response_label=response_label,
-                         search_label=search_label, file_label=file_label, when=when)
+                         when=when, **labels)
 
 
 def unique_path(path):
@@ -580,6 +646,8 @@ def _run_cli(argv):
     parser.add_argument("--no-authors", action="store_true", help="не добавлять метки авторов")
     parser.add_argument("--no-header", action="store_true", help="не добавлять заголовок с датой")
     parser.add_argument("--numbered", action="store_true", help="нумеровать сообщения")
+    parser.add_argument("--include-extra", action="store_true",
+                        help="включать ссылки, размышления и частичные чтения файлов")
     parser.add_argument(
         "--labels",
         help='метки авторов через вертикальную черту: "метка_ты|метка_я"',
@@ -596,7 +664,8 @@ def _run_cli(argv):
         req_label, resp_label = parts[0], parts[1]
 
     try:
-        res = analyze(args.input, log=lambda m: print("   " + _plain(m)))
+        res = analyze(args.input, log=lambda m: print("   " + _plain(m)),
+                  include_extra=getattr(args, "include_extra", False))
     except Exception as e:
         print("[X] Не удалось прочитать файл: %s" % e)
         return 1
@@ -622,8 +691,9 @@ def _run_cli(argv):
         return 1
 
     print("")
-    print("[OK] Готово. Сообщений: %d (ты: %d, я: %d). Способ: %s. Формат: %s." % (
-        res.total, res.request_count, res.response_count, res.method_label(), args.fmt.upper()))
+    print("[OK] Готово. Сообщений: %d (ты: %d, я: %d, ссылки: %d, файлы: %d, размышления: %d). Способ: %s. Формат: %s." % (
+        res.total, res.request_count, res.response_count, res.link_count, res.file_count,
+        res.think_count, res.method_label(), args.fmt.upper()))
     print("Результат: %s" % real_out)
     return 0
 

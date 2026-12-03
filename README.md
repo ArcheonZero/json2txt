@@ -24,6 +24,10 @@
   резервный разбор регулярками. Способ виден в журнале.
 - **Метки авторов:** `=== (ты) ===` (REQUEST), `=== (я) ===` (RESPONSE),
   `=== (поиск) ===` (SEARCH), `=== (файл) ===` (FILE). Поиск и вложения не теряются.
+- **Расширенный режим по галочке:** «Включать ссылки, размышления и частичные чтения»
+  добавляет `=== (ссылка) ===` (READ_LINK — заголовок и URL того, что читал агент),
+  `=== (размышление) ===` (THINK) и `=== (файл прочитан частично) ===`
+  (PARTIAL_FILE_READ). По умолчанию выключен — поведение как раньше.
 - **CSV для Excel:** UTF-8 с BOM, разделитель `;`, многострочные сообщения
   экранируются по правилам CSV.
 - **HTML-страница переписки:** один файл, тёмная тема, удобно читать и печатать в PDF.
@@ -37,7 +41,8 @@
 
 1. Двойной клик по **`Запуск.bat`**.
 2. **«Выбрать файл…»** → укажите JSON-выгрузку.
-3. В карточке «Экспорт» выберите формат: **TXT / CSV / HTML / MD**.
+3. В карточке «Экспорт» выберите формат: **TXT / CSV / HTML / MD**; при необходимости
+   включите «Включать ссылки, размышления и частичные чтения».
 4. **«Обработать и сохранить»** — рядом с исходником появится `<имя>_clean.<формат>`.
 
 Быстрый вариант без окна: перетащите JSON на **`Конвертировать-файл.bat`** — рядом
@@ -60,7 +65,7 @@
 
 `web/index.html` — полностью самодостаточная страница: интерфейс и движок внутри,
 без сборки и сервера. Открывается двойным кликом; на сайт кладётся файлом или
-вставляется через `<iframe>`. Есть кнопка «Загрузить пример», настройки запоминаются
+вставляется через `<iframe>`. Есть кнопка «Загрузить пример» и галочка расширенного режима; настройки запоминаются
 в браузере.
 
 ## Командная строка
@@ -72,6 +77,7 @@ py -3 converter_core.py "путь\к\файлу.json" [ключи]
     --no-authors        без меток авторов
     --no-header         без заголовка с датой
     --numbered          нумеровать сообщения
+    --include-extra     ссылки, размышления и частичные чтения файлов
     --labels "(ты)|(я)" свои метки авторов
 ```
 
@@ -126,6 +132,8 @@ web/index.html              браузерная версия
 | `var6` | форматы вывода: CSV, HTML, MD |
 | `var7` | исправлена потеря фрагментов SEARCH и FILE |
 | `var8` | веб-версия приведена к паритету с var7: SEARCH/FILE, метки, счётчики |
+| `var9` | ссылки, размышления и частичные чтения файлов попадают в вывод |
+| `var10` | расширенный режим по галочке: по умолчанию — как var8, с галочкой — всё |
 
 ## Лицензия
 
@@ -154,6 +162,10 @@ with no dependencies, doing one thing and doing it right away.
 - **Author labels:** `=== (you) ===` (REQUEST), `=== (me) ===` (RESPONSE),
   `=== (search) ===` (SEARCH), `=== (file) ===` (FILE). Search results and attachments
   are not lost.
+- **Optional extended mode:** the "Include links, reasoning and partial file reads"
+  checkbox adds `=== (link) ===` (READ_LINK — title and URL of what the agent read),
+  `=== (reasoning) ===` (THINK) and `=== (file partially read) ===` (PARTIAL_FILE_READ).
+  Off by default — the previous behaviour is unchanged.
 - **CSV for Excel:** UTF-8 with BOM, `;` delimiter, multi-line messages escaped
   according to CSV rules.
 - **HTML chat page:** a single file, dark theme, easy to read and print to PDF.
@@ -167,7 +179,8 @@ with no dependencies, doing one thing and doing it right away.
 
 1. Double-click **`Запуск.bat`** (launch).
 2. **"Select file…"** → pick your JSON export.
-3. In the "Export" card choose the format: **TXT / CSV / HTML / MD**.
+3. In the "Export" card choose the format: **TXT / CSV / HTML / MD**; tick
+   "Include links, reasoning and partial file reads" if you need them.
 4. **"Process and save"** — `<name>_clean.<format>` appears next to the source file.
 
 No-window option: drag the JSON onto **`Конвертировать-файл.bat`** (convert file) —
@@ -190,8 +203,8 @@ PDF is produced by printing from the browser (the HTML version is the handiest).
 
 `web/index.html` is a fully self-contained page: UI and engine inside, no build step,
 no server. Open it by double-click; for a website, drop the file in place or embed it
-with `<iframe>`. There is a "Load example" button, and settings are remembered in the
-browser.
+with `<iframe>`. There is a "Load example" button and an extended-mode checkbox; settings are remembered
+in the browser.
 
 ## Command line
 
@@ -202,6 +215,7 @@ py -3 converter_core.py "path\to\file.json" [options]
     --no-authors        no author labels
     --no-header         no date header
     --numbered          number messages
+    --include-extra     links, reasoning and partial file reads
     --labels "(you)|(me)" custom author labels
 ```
 
@@ -256,6 +270,8 @@ web/index.html              browser version
 | `var6` | output formats: CSV, HTML, MD |
 | `var7` | fixed loss of SEARCH and FILE fragments |
 | `var8` | web version brought to parity with var7: SEARCH/FILE, labels, counters |
+| `var9` | links, reasoning and partial file reads are exported |
+| `var10` | extended mode behind a checkbox: default as var8, ticked — everything |
 
 ## License
 
