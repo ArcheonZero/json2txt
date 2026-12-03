@@ -1,0 +1,23 @@
+# Виртуальные окружения и привязки IDE
+venv/
+.venv/
+.env
+.idea/
+.vscode/
+
+# Кэш Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Локальные настройки и результаты конвертации
+settings.json
+*_clean.txt
+*_clean.csv
+*_clean.html
+*_clean.md
+
+# Служебное
+Thumbs.db
+desktop.ini
+.DS_Store

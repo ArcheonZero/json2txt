@@ -1,0 +1,1346 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Converter JSON → TXT — конвертер переписки</title>
+<meta name="description" content="Превращает JSON-выгрузку переписки в текстовый файл. Работает прямо в браузере: файл никуда не отправляется." />
+<!--
+  Converter JSON → TXT · веб-версия (V1)
+  Discovery: single-page web tool; аудитория: автор инструмента и посетители сайта;
+  направление: dense/professional, тёмная тема (класс Linear); секции: topnav / hero / tool / notes / footer;
+  accent: #5e6ad2 — единственный хроматический цвет, две статические точки использования.
+  font-stack: Inter + системные фолбэки; внешние шрифты не подключаются — страница работает офлайн.
+  Замечание: движок размечен комментариями CONVERTER-ENGINE-START/END — этот блок покрыт автотестами.
+-->
+<style>
+/* ─── tokens ────────────────────────────────────────────────────────── */
+:root {
+  --bg: #08090a;                 /* фон страницы (near-black) */
+  --bg-panel: #0f1011;           /* панели */
+  --surface: rgba(255,255,255,0.02);   /* карточки */
+  --surface-2: rgba(255,255,255,0.04); /* hover / приподнятые */
+  --surface-3: rgba(255,255,255,0.05);
+  --field: rgba(255,255,255,0.03);
+  --fg: #f7f8f8;
+  --fg-2: #d0d6e0;
+  --muted: #8a8f98;
+  --subtle: #62666d;
+  --border: rgba(255,255,255,0.08);
+  --border-soft: rgba(255,255,255,0.05);
+  --accent: #5e6ad2;
+  --accent-strong: #7170ff;
+  --accent-hover: #828fff;
+  --on-accent: #ffffff;          /* текст на accent-заливке */
+  --success: #27a644;
+  --danger: #e5484d;
+  --warn: #d4940e;
+
+  --accent-soft: color-mix(in oklch, var(--accent) 16%, transparent);
+  --danger-soft: color-mix(in oklch, var(--danger) 12%, transparent);
+  --warn-soft: color-mix(in oklch, var(--warn) 12%, transparent);
+  --success-soft: color-mix(in oklch, var(--success) 14%, transparent);
+
+  --font-ui: 'Inter', 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Berkeley Mono', ui-monospace, 'Cascadia Mono', 'SF Mono', Consolas, 'Courier New', monospace;
+
+  --fs-h1: clamp(30px, 4.2vw, 42px);
+  --fs-h2: 22px;
+  --fs-h3: 16px;
+  --fs-lead: 17px;
+  --fs-body: 15px;
+  --fs-small: 13px;
+  --fs-micro: 11.5px;
+
+  --gap-xs: 8px;
+  --gap-sm: 12px;
+  --gap-md: 20px;
+  --gap-lg: 32px;
+  --gap-xl: 48px;
+  --container: 1120px;
+  --gutter: 28px;
+
+  --radius: 8px;
+  --radius-lg: 12px;
+
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px color-mix(in oklch, var(--accent-strong) 70%, transparent);
+}
+
+/* ─── reset & base ──────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+img, svg { display: block; max-width: 100%; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; cursor: pointer; }
+p { text-wrap: pretty; }
+h1, h2, h3 { text-wrap: balance; }
+[hidden] { display: none !important; }
+::selection { background: var(--accent-soft); }
+
+/* ─── layout ────────────────────────────────────────────────────────── */
+.container { max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); }
+.section { padding-block: clamp(36px, 6vw, 64px); }
+.stack { display: flex; flex-direction: column; }
+.stack > * + * { margin-top: var(--gap-md); }
+.row { display: flex; align-items: center; gap: var(--gap-sm); }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-md); }
+
+/* ─── type ──────────────────────────────────────────────────────────── */
+h1, .h1 {
+  font-size: var(--fs-h1); font-weight: 600; line-height: 1.08;
+  letter-spacing: -0.022em; margin: 0; color: var(--fg);
+}
+h2, .h2 { font-size: var(--fs-h2); font-weight: 590; line-height: 1.2; letter-spacing: -0.015em; margin: 0; }
+h3, .h3 { font-size: var(--fs-h3); font-weight: 590; line-height: 1.3; letter-spacing: -0.01em; margin: 0; }
+.lead { font-size: var(--fs-lead); line-height: 1.6; color: var(--muted); max-width: 62ch; margin: 0; }
+.eyebrow {
+  font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--muted); margin: 0 0 var(--gap-sm);
+}
+.meta { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: 0.02em; }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.subtle { color: var(--subtle); }
+
+/* ─── topnav ────────────────────────────────────────────────────────── */
+.topnav {
+  position: sticky; top: 0; z-index: 10;
+  background: color-mix(in oklch, var(--bg) 90%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-soft);
+}
+.topnav-inner { display: flex; align-items: center; justify-content: space-between; padding-block: 13px; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand-mark {
+  width: 26px; height: 26px; display: grid; place-items: center;
+  border: 1px solid var(--border); border-radius: 7px;
+  background: var(--surface); color: var(--accent-strong);
+}
+.brand-mark svg { width: 15px; height: 15px; }
+.brand-name { font-weight: 590; font-size: 14.5px; letter-spacing: -0.01em; }
+.brand-note { color: var(--subtle); font-size: 12px; }
+.topnav-right { display: flex; align-items: center; gap: 10px; }
+
+/* ─── buttons ───────────────────────────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 10px 18px; border-radius: var(--radius);
+  border: 1px solid transparent; font-size: 14px; font-weight: 500;
+  letter-spacing: 0.01em; color: var(--fg);
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+  text-decoration: none; user-select: none;
+  background: none;
+}
+.btn:active { transform: translateY(1px); }
+.btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.btn[disabled] { opacity: 0.45; cursor: not-allowed; transform: none; }
+.btn-primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.btn-primary:hover:not([disabled]) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn-secondary { background: var(--surface-2); border-color: var(--border); color: var(--fg-2); }
+.btn-secondary:hover:not([disabled]) { background: var(--surface-3); border-color: color-mix(in oklch, var(--border) 50%, var(--fg)); color: var(--fg); }
+.btn-ghost { background: transparent; color: var(--muted); padding-inline: 10px; }
+.btn-ghost:hover:not([disabled]) { color: var(--fg); background: var(--surface); }
+.btn svg { width: 15px; height: 15px; }
+
+/* ─── card ──────────────────────────────────────────────────────────── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+}
+.card-title {
+  font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--subtle); margin: 0 0 14px;
+}
+
+/* ─── pills / chips ─────────────────────────────────────────────────── */
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 10px; border: 1px solid var(--border-soft); border-radius: 999px;
+  font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: 0.04em;
+  color: var(--muted); background: var(--surface);
+}
+.chip-accent { border-color: color-mix(in oklch, var(--accent) 45%, transparent); color: var(--accent-strong); background: var(--accent-soft); }
+
+/* ─── tool layout ───────────────────────────────────────────────────── */
+.tool-grid {
+  display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: var(--gap-md); align-items: start;
+}
+.tool-col { display: flex; flex-direction: column; gap: var(--gap-md); min-width: 0; }
+
+/* ─── dropzone ──────────────────────────────────────────────────────── */
+.dropzone {
+  display: block; text-align: center; padding: 26px 18px;
+  background: var(--bg-panel);
+  border: 1.5px dashed color-mix(in oklch, var(--border) 160%, transparent);
+  border-radius: var(--radius-lg);
+  cursor: pointer; user-select: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.dropzone:hover { border-color: color-mix(in oklch, var(--border) 260%, transparent); background: var(--surface); }
+.dropzone.is-drag { border-color: var(--accent-strong); background: var(--accent-soft); }
+.dropzone:focus-within { outline: none; box-shadow: var(--focus-ring); }
+.dropzone-icon {
+  width: 34px; height: 34px; margin: 0 auto 10px;
+  display: grid; place-items: center;
+  border: 1px solid var(--border); border-radius: 9px;
+  background: var(--surface); color: var(--accent-strong);
+}
+.dropzone-icon svg { width: 17px; height: 17px; }
+.dropzone-title { font-weight: 590; font-size: 14.5px; margin: 0 0 3px; }
+.dropzone-hint { margin: 0; color: var(--muted); font-size: var(--fs-small); }
+.dropzone-lock {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin-top: 14px; color: var(--subtle); font-size: var(--fs-micro);
+}
+.dropzone-lock svg { width: 12px; height: 12px; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* строка с информацией о файле */
+.file-meta { display: flex; align-items: center; gap: 8px; margin-top: 12px; min-height: 22px; flex-wrap: wrap; }
+.file-name { font-family: var(--font-mono); font-size: 12px; color: var(--fg-2); overflow-wrap: anywhere; }
+
+/* ─── поля и чекбоксы ───────────────────────────────────────────────── */
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-size: var(--fs-small); color: var(--muted); }
+.input {
+  width: 100%; padding: 8px 10px; border-radius: var(--radius);
+  border: 1px solid var(--border); background: var(--field); color: var(--fg);
+  font: inherit; font-size: 14px;
+}
+.input:focus-visible { outline: none; border-color: var(--accent-strong); box-shadow: var(--focus-ring); }
+.input-inline { width: 96px; }
+.check-row { display: flex; align-items: flex-start; gap: 10px; padding: 4px 0; }
+.check-row input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none;
+  width: 16px; height: 16px; margin: 2px 0 0; flex: none;
+  border: 1px solid var(--border); border-radius: 4px;
+  background: var(--field); cursor: pointer; position: relative;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.check-row input[type="checkbox"]::after {
+  content: ''; position: absolute; left: 4.5px; top: 1.5px;
+  width: 5px; height: 9px;
+  border: solid var(--fg); border-width: 0 2px 2px 0;
+  transform: rotate(45deg) scale(0);
+  transition: transform 0.12s ease;
+}
+.check-row input[type="checkbox"]:checked {
+  border-color: var(--accent-strong);
+  background: color-mix(in oklch, var(--accent) 24%, transparent);
+}
+.check-row input[type="checkbox"]:checked::after { transform: rotate(45deg) scale(1); }
+.check-row input[type="checkbox"]:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.check-row label { font-size: 14px; color: var(--fg-2); cursor: pointer; }
+.check-note { color: var(--subtle); font-size: var(--fs-micro); margin: 2px 0 0; }
+.opt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+
+/* ─── stats ─────────────────────────────────────────────────────────── */
+.stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--gap-xs); }
+.stat-tile {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 10px 12px; min-width: 0;
+}
+.stat-value { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 20px; font-weight: 590; line-height: 1.1; }
+.stat-value.is-danger { color: var(--danger); }
+.stat-label {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.07em;
+  text-transform: uppercase; color: var(--subtle); margin-top: 3px; white-space: nowrap;
+}
+
+/* ─── preview ───────────────────────────────────────────────────────── */
+.preview-head { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-sm); flex-wrap: wrap; }
+.status { margin: 0; font-size: var(--fs-small); color: var(--muted); }
+.status.is-ok { color: var(--success); }
+.status.is-warn { color: var(--warn); }
+.status.is-err { color: var(--danger); }
+.preview-box { margin-top: 12px; }
+.preview-pre {
+  margin: 0; padding: 14px; max-height: 380px; overflow: auto;
+  background: var(--bg-panel); border: 1px solid var(--border-soft); border-radius: var(--radius);
+  font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; color: var(--fg-2);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.preview-pre .placeholder { color: var(--subtle); }
+
+/* ─── alert ─────────────────────────────────────────────────────────── */
+.alert {
+  margin-top: 12px; padding: 12px 14px; border-radius: var(--radius);
+  border: 1px solid var(--danger-soft); background: var(--danger-soft);
+  font-size: var(--fs-small);
+}
+.alert-title { font-weight: 590; margin: 0 0 2px; color: var(--fg); }
+.alert-text { margin: 0; color: var(--fg-2); }
+.alert-hint { margin: 6px 0 0; color: var(--muted); font-size: var(--fs-micro); }
+.alert.is-warn { border-color: var(--warn-soft); background: var(--warn-soft); }
+
+/* ─── notes ─────────────────────────────────────────────────────────── */
+.notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap-md); }
+.note { padding: 18px; border-top: 1px solid var(--border); }
+.note-icon {
+  width: 30px; height: 30px; display: grid; place-items: center;
+  border: 1px solid var(--border); border-radius: 8px; color: var(--fg-2);
+  background: var(--surface); margin-bottom: 12px;
+}
+.note-icon svg { width: 15px; height: 15px; }
+.note h3 { margin-bottom: 6px; }
+.note p { margin: 0; color: var(--muted); font-size: 14px; }
+
+/* ─── footer ────────────────────────────────────────────────────────── */
+.pagefoot { border-top: 1px solid var(--border-soft); padding-block: var(--gap-lg); margin-top: var(--gap-lg); }
+.pagefoot .row-between { flex-wrap: wrap; gap: var(--gap-sm); }
+.pagefoot { color: var(--muted); font-size: var(--fs-small); }
+
+/* ─── сегмент форматов (var6) ────────────────────────────────────────── */
+.seg { display: flex; gap: 8px; }
+.seg .btn { flex: 1; }
+.seg .btn.is-active { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.seg .btn.is-active:hover { background: var(--accent-hover); }
+
+/* ─── responsive ────────────────────────────────────────────────────── */
+@media (max-width: 920px) {
+  .tool-grid, .notes { grid-template-columns: 1fr; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .opt-grid { grid-template-columns: 1fr 1fr; }
+  .brand-note { display: none; }
+}
+@media (max-width: 480px) {
+  .stats { grid-template-columns: 1fr 1fr; }
+  .btn { width: 100%; }
+  .row .btn { width: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+</style>
+</head>
+<body>
+
+<header class="topnav" data-od-id="topnav">
+  <div class="container topnav-inner">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2"/><path d="M9 12h6"/><path d="M12 9.5 14.5 12 12 14.5"/>
+        </svg>
+      </span>
+      <div>
+        <div class="brand-name">Converter JSON → TXT</div>
+        <div class="brand-note">конвертер переписки</div>
+      </div>
+    </div>
+    <div class="topnav-right">
+      <span class="chip">работает офлайн</span>
+      <span class="chip chip-accent">V1</span>
+    </div>
+  </div>
+</header>
+
+<main id="content">
+
+  <!-- ── Hero ─────────────────────────────────────────────────────────── -->
+  <section class="section" data-od-id="hero" style="padding-bottom: 12px;">
+    <div class="container">
+      <p class="eyebrow">инструмент · выгрузки чатов</p>
+      <h1>Переписка из JSON — в аккуратный TXT.</h1>
+      <p class="lead" style="margin-top: 14px;">Выберите файл выгрузки, проверьте результат и скачайте его в удобном формате — TXT, CSV, HTML или MD. Всё считается прямо в браузере — данные не покидают ваш компьютер.</p>
+      <div class="row" style="margin-top: 22px; flex-wrap: wrap;">
+        <label class="btn btn-primary" for="fileInput">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg>
+          Выбрать файл
+        </label>
+        <button class="btn btn-secondary" type="button" id="btnSample">Загрузить пример</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Инструмент ──────────────────────────────────────────────────── -->
+  <section class="section" data-od-id="tool" style="padding-top: 24px;">
+    <div class="container">
+      <div class="tool-grid">
+
+        <!-- Левая колонка -->
+        <div class="tool-col">
+          <div class="card">
+            <p class="card-title">1 · Исходный файл</p>
+
+            <label class="dropzone" id="dropzone" for="fileInput">
+              <span class="dropzone-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/>
+                </svg>
+              </span>
+              <p class="dropzone-title">Перетащите JSON сюда</p>
+              <p class="dropzone-hint">или нажмите, чтобы выбрать файл · до 200 МБ</p>
+              <span class="dropzone-lock">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+                Файл не покидает ваш компьютер
+              </span>
+            </label>
+            <input class="sr-only" type="file" id="fileInput" accept=".json,application/json,text/plain" aria-describedby="fileMeta" />
+
+            <div class="file-meta" id="fileMeta">
+              <span class="muted" style="font-size: 13px;">Файл не выбран</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <p class="card-title">2 · Настройки</p>
+            <div class="check-row">
+              <input type="checkbox" id="optAuthors" checked />
+              <label for="optAuthors">Добавлять метки авторов перед сообщениями</label>
+            </div>
+            <div class="check-row">
+              <input type="checkbox" id="optHeader" checked />
+              <label for="optHeader">Заголовок с именем файла и датой</label>
+            </div>
+            <div class="check-row">
+              <input type="checkbox" id="optNumbered" />
+              <label for="optNumbered">Нумеровать сообщения</label>
+            </div>
+            <div class="opt-grid">
+              <div class="field">
+                <label for="optReq">Метка «ты»</label>
+                <input class="input" id="optReq" type="text" value="(ты)" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label for="optResp">Метка «я»</label>
+                <input class="input" id="optResp" type="text" value="(я)" autocomplete="off" />
+              </div>
+            </div>
+            <p class="check-note">Настройки сохраняются в этом браузере.</p>
+          </div>
+
+          <div class="card">
+            <p class="card-title">3 · Экспорт</p>
+            <div class="seg" id="fmtSeg" role="group" aria-label="Формат вывода">
+              <button class="btn btn-secondary is-active" type="button" data-fmt="txt">TXT</button>
+              <button class="btn btn-secondary" type="button" data-fmt="csv">CSV</button>
+              <button class="btn btn-secondary" type="button" data-fmt="html">HTML</button>
+              <button class="btn btn-secondary" type="button" data-fmt="md">MD</button>
+            </div>
+            <div class="stack" style="margin-top: 12px;">
+              <button class="btn btn-primary" type="button" id="btnDownload" disabled>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/></svg>
+                <span id="dlLabel">Скачать TXT</span>
+              </button>
+              <div class="row">
+                <button class="btn btn-secondary" type="button" id="btnCopy" disabled style="flex: 1;">Скопировать текст</button>
+                <button class="btn btn-ghost" type="button" id="btnReset">Сбросить</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Правая колонка -->
+        <div class="tool-col">
+          <div class="stats" aria-label="Статистика разбора">
+            <div class="stat-tile">
+              <div class="stat-value" id="statMessages">—</div>
+              <div class="stat-label">сообщений</div>
+            </div>
+            <div class="stat-tile">
+              <div class="stat-value" id="statReq">—</div>
+              <div class="stat-label">ты</div>
+            </div>
+            <div class="stat-tile">
+              <div class="stat-value" id="statResp">—</div>
+              <div class="stat-label">я</div>
+            </div>
+            <div class="stat-tile">
+              <div class="stat-value" id="statSearch">—</div>
+              <div class="stat-label">поиск</div>
+            </div>
+            <div class="stat-tile">
+              <div class="stat-value" id="statFile">—</div>
+              <div class="stat-label">файлы</div>
+            </div>
+            <div class="stat-tile">
+              <div class="stat-value" id="statErrors">—</div>
+              <div class="stat-label">ошибок</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="preview-head">
+              <p class="card-title" style="margin: 0;">Предпросмотр</p>
+              <p class="status" id="statusLine" role="status" aria-live="polite">Ожидаю файл…</p>
+            </div>
+            <div class="preview-box">
+              <pre class="preview-pre" id="previewPre" aria-label="Предпросмотр результата"><span class="placeholder">Здесь появится результат.
+
+Выберите JSON-файл или перетащите его в область слева — конвертер сразу покажет статистику и первые сообщения.</span></pre>
+            </div>
+            <div class="alert" id="alertBox" role="alert" hidden>
+              <p class="alert-title" id="alertTitle"></p>
+              <p class="alert-text" id="alertText"></p>
+              <p class="alert-hint" id="alertHint"></p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Пояснения ───────────────────────────────────────────────────── -->
+  <section class="section" data-od-id="notes" style="padding-top: 8px;">
+    <div class="container">
+      <div class="notes">
+        <div class="note">
+          <span class="note-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+          </span>
+          <h3>Приватно по умолчанию</h3>
+          <p>Файл разбирается на вашем устройстве и никуда не отправляется — даже на сервер сайта. Можно пользоваться без интернета.</p>
+        </div>
+        <div class="note">
+          <span class="note-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5 19 9"/><path d="M4 20l3.5-.7L19 7.8a2 2 0 0 0 0-2.8l-.9-.9a2 2 0 0 0-2.8 0L3.7 15.3 3 19z"/></svg>
+          </span>
+          <h3>Понимает битые выгрузки</h3>
+          <p>Если JSON обрезан или повреждён, конвертер сначала попробует восстановить структуру, затем — вытащить сообщения из текста напрямую.</p>
+        </div>
+        <div class="note">
+          <span class="note-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5"/><path d="m16 7 5 5-5 5"/></svg>
+          </span>
+          <h3>Готово к встраиванию</h3>
+          <p>Один HTML-файл без зависимостей. Вставьте его на сайт через iframe или подключите движок напрямую — инструкция в README рядом с файлом.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="pagefoot" data-od-id="footer">
+  <div class="container row-between">
+    <span>Converter JSON → TXT — веб-версия</span>
+    <span class="meta">работает без сервера · файлы не загружаются</span>
+  </div>
+</footer>
+
+<script>
+/* CONVERTER-ENGINE-START */
+(function (global) {
+  'use strict';
+
+  var DEFAULT_REQUEST_LABEL = '(ты)';
+  var DEFAULT_RESPONSE_LABEL = '(я)';
+  var DEFAULT_SEARCH_LABEL = '(поиск)';
+  var DEFAULT_FILE_LABEL = '(файл)';
+  var UNKNOWN_LABEL = 'Сообщение';
+  var METHOD_LABELS = {
+    json: 'JSON',
+    recovered: 'JSON (восстановлен)',
+    regex: 'поиск по тексту (резерв)'
+  };
+
+  function newResult() {
+    return {
+      messages: [],
+      errors: [],
+      method: 'json',
+      encoding: 'utf-8',
+      sourceSize: 0,
+      requestCount: 0,
+      responseCount: 0,
+      searchCount: 0,
+      fileCount: 0,
+      unknownCount: 0,
+      skippedEmpty: 0
+    };
+  }
+
+  function methodLabel(res) { return METHOD_LABELS[res.method] || res.method; }
+
+  function roleLabel(role, reqLabel, respLabel) {
+    if (role === 'request') { return reqLabel; }
+    if (role === 'response') { return respLabel; }
+    if (role === 'tool_search') { return DEFAULT_SEARCH_LABEL; }
+    if (role === 'tool_file') { return DEFAULT_FILE_LABEL; }
+    return UNKNOWN_LABEL;
+  }
+
+  function logFn(log, msg) { if (typeof log === 'function') { try { log(msg); } catch (e) {} } }
+
+  function decodeBytes(bytes) {
+    var buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    try { return { text: new TextDecoder('utf-8', { fatal: true }).decode(buf), encoding: 'utf-8' }; }
+    catch (e) {
+      try { return { text: new TextDecoder('windows-1251').decode(buf), encoding: 'cp1251' }; }
+      catch (e2) { return { text: new TextDecoder('utf-8').decode(buf), encoding: 'utf-8' }; }
+    }
+  }
+
+  function appendMessage(res, role, text) {
+    res.messages.push({ role: role, text: text });
+    if (role === 'request') { res.requestCount++; }
+    else if (role === 'response') { res.responseCount++; }
+    else if (role === 'tool_search') { res.searchCount++; }
+    else if (role === 'tool_file') { res.fileCount++; }
+    else { res.unknownCount++; }
+  }
+
+  function walkForFragments(obj, res, log, path, depth) {
+    path = path || 'root';
+    depth = depth || 0;
+    if (depth > 300) { return; }
+    try {
+      if (Array.isArray(obj)) {
+        for (var i = 0; i < obj.length; i++) { walkForFragments(obj[i], res, log, path + '[' + i + ']', depth + 1); }
+        return;
+      }
+      if (obj && typeof obj === 'object') {
+        if (Array.isArray(obj.fragments)) {
+          for (var j = 0; j < obj.fragments.length; j++) {
+            var frag = obj.fragments[j];
+            if (!frag || typeof frag !== 'object') { continue; }
+            var ftype = String(frag.type || '').trim().toUpperCase();
+            if (ftype === 'REQUEST' || ftype === 'RESPONSE') {
+              var content = frag.content;
+              if (typeof content === 'string' && content.trim()) {
+                appendMessage(res, ftype === 'REQUEST' ? 'request' : 'response', content);
+              } else if (typeof content === 'string') {
+                res.skippedEmpty++;
+              }
+            } else if (ftype === 'SEARCH') {
+              var q = frag.query || frag.search_query || '';
+              var results = frag.results;
+              var blocks = [];
+              if (typeof q === 'string' && q.trim()) { blocks.push('Запрос: ' + q.trim()); }
+              if (Array.isArray(results)) {
+                for (var rI = 0; rI < results.length; rI++) {
+                  var r = results[rI];
+                  if (!r || typeof r !== 'object') { continue; }
+                  var title = (r.title || '').toString().trim();
+                  var url = (r.url || '').toString().trim();
+                  if (title || url) {
+                    blocks.push('  • ' + (title || url) + (title && url ? '\n    ' + url : ''));
+                  }
+                }
+              }
+              var sText = blocks.join('\n').trim();
+              if (sText) { appendMessage(res, 'tool_search', sText); }
+              else { res.skippedEmpty++; }
+            } else if (ftype === 'FILE') {
+              var files = frag.files;
+              var names = [];
+              if (Array.isArray(files)) {
+                for (var fI = 0; fI < files.length; fI++) {
+                  var fl = files[fI];
+                  if (!fl || typeof fl !== 'object') { continue; }
+                  var fn = (fl.file_name || fl.name || '').toString().trim();
+                  var sz = fl.file_size;
+                  if (fn) {
+                    var l2 = fn;
+                    if (typeof sz === 'number' && sz) { l2 += ' (' + sz + ' байт)'; }
+                    names.push(l2);
+                  }
+                }
+              }
+              var fText = names.join('\n').trim();
+              if (fText) { appendMessage(res, 'tool_file', fText); }
+              else { res.skippedEmpty++; }
+            }
+          }
+        }
+        for (var key in obj) {
+          if (Object.prototype.hasOwnProperty.call(obj, key)) {
+            walkForFragments(obj[key], res, log, path + '.' + key, depth + 1);
+          }
+        }
+      }
+    } catch (e) {
+      var err = 'Ошибка при обработке ' + path + ': ' + e;
+      res.errors.push(err);
+      logFn(log, err);
+    }
+  }
+
+  function tryRecover(text, res, log) {
+    var attempts = 0;
+    var chars = [']', '}'];
+    for (var ci = 0; ci < chars.length; ci++) {
+      var ch = chars[ci];
+      var pos = text.lastIndexOf(ch);
+      while (pos !== -1 && attempts < 60) {
+        attempts++;
+        try {
+          var data = JSON.parse(text.slice(0, pos + 1));
+          var cut = text.length - (pos + 1);
+          logFn(log, 'JSON восстановлен: отрезано ' + cut + ' символов хвоста.');
+          res.method = 'recovered';
+          return { parsed: true, data: data };
+        } catch (e) {
+          pos = text.lastIndexOf(ch, pos - 1);
+        }
+      }
+    }
+    logFn(log, 'Восстановить JSON обрезкой не удалось (' + attempts + ' попыток).');
+    return { parsed: false, data: null };
+  }
+
+  var RE_CONTENT = /"content"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+  var RE_CONTENT_SIMPLE = /"content"\s*:\s*"([^"]*)"/g;
+
+  function decodeJsonFragment(raw) {
+    try { return JSON.parse('"' + raw + '"'); }
+    catch (e) { return raw; }
+  }
+
+  function extractByRegex(text, res, log) {
+    var list = [];
+    var m;
+    RE_CONTENT.lastIndex = 0;
+    while ((m = RE_CONTENT.exec(text)) !== null) {
+      list.push({ raw: m[1], start: m.index });
+      if (m.index === RE_CONTENT.lastIndex) { RE_CONTENT.lastIndex++; }
+    }
+    if (!list.length) {
+      logFn(log, 'Основной шаблон пуст — пробую упрощённый поиск content.');
+      RE_CONTENT_SIMPLE.lastIndex = 0;
+      while ((m = RE_CONTENT_SIMPLE.exec(text)) !== null) {
+        list.push({ raw: m[1], start: m.index });
+        if (m.index === RE_CONTENT_SIMPLE.lastIndex) { RE_CONTENT_SIMPLE.lastIndex++; }
+      }
+    }
+    if (!list.length) { return; }
+    logFn(log, 'Резервный режим: найдено фрагментов content — ' + list.length + '.');
+    for (var i = 0; i < list.length; i++) {
+      var raw = list[i].raw;
+      if (!raw.trim()) { res.skippedEmpty++; continue; }
+      var before = text.slice(Math.max(0, list[i].start - 400), list[i].start).toUpperCase();
+      var iReq = before.lastIndexOf('REQUEST');
+      var iResp = before.lastIndexOf('RESPONSE');
+      var role = 'unknown';
+      if (iReq !== -1 || iResp !== -1) {
+        role = (iResp === -1 || (iReq !== -1 && iReq > iResp)) ? 'request' : 'response';
+      }
+      appendMessage(res, role, decodeJsonFragment(raw));
+    }
+  }
+
+  function analyzeText(text, log) {
+    var res = newResult();
+    res.sourceSize = text.length;
+
+    var parsed = false;
+    var data = null;
+    try {
+      data = JSON.parse(text);
+      parsed = true;
+      logFn(log, '✅ JSON успешно распарсен (строгий режим).');
+    } catch (e) {
+      logFn(log, '⚠️ Строгий разбор JSON не прошёл: ' + e.message);
+      var rec = tryRecover(text, res, log);
+      parsed = rec.parsed;
+      data = rec.data;
+    }
+
+    if (parsed && data !== null && data !== undefined) {
+      walkForFragments(data, res, log);
+    }
+
+    if (!res.messages.length) {
+      if (parsed) { logFn(log, 'Структура без fragments — включаю резервный поиск по тексту.'); }
+      extractByRegex(text, res, log);
+      if (res.messages.length) { res.method = 'regex'; }
+    }
+
+    logFn(log, '📊 Итого: ' + res.messages.length + ' сообщений (ты: ' + res.requestCount +
+      ', я: ' + res.responseCount + ', без метки: ' + res.unknownCount + ', пустых пропущено: ' + res.skippedEmpty + ').');
+    return res;
+  }
+
+  function formatOutput(res, sourceName, opts) {
+    opts = opts || {};
+    var includeHeader = opts.header !== false;
+    var includeAuthors = opts.authors !== false;
+    var numbering = !!opts.numbering;
+    var reqLabel = opts.reqLabel || DEFAULT_REQUEST_LABEL;
+    var respLabel = opts.respLabel || DEFAULT_RESPONSE_LABEL;
+
+    var lines = [];
+    var sep = new Array(61).join('=');
+
+    if (includeHeader) {
+      var stamp = opts.when || new Date().toLocaleString('ru-RU', { hour12: false });
+      lines.push(sep);
+      lines.push('Извлечение сообщений из: ' + sourceName);
+      lines.push('Дата: ' + stamp);
+      lines.push(sep);
+      lines.push('');
+    }
+
+    for (var i = 0; i < res.messages.length; i++) {
+      var m = res.messages[i];
+      if (includeAuthors) {
+        var label = roleLabel(m.role, reqLabel, respLabel);
+        lines.push(numbering ? ('=== ' + (i + 1) + '. ' + label + ' ===') : ('=== ' + label + ' ==='));
+      } else if (numbering) {
+        lines.push('=== ' + (i + 1) + ' ===');
+      }
+      lines.push(m.text);
+      lines.push('');
+    }
+
+    if (res.errors && res.errors.length) {
+      lines.push('');
+      lines.push(sep);
+      lines.push('⚠️ ОШИБКИ ПРИ ОБРАБОТКЕ');
+      lines.push(sep);
+      lines.push('');
+      for (var k = 0; k < res.errors.length; k++) { lines.push('• ' + res.errors[k]); }
+    }
+
+    var out = lines.join('\n');
+    return out.replace(/\s+$/, '') + '\n';
+  }
+
+  function csvEscape(value, sep) {
+    sep = sep || ';';
+    if (value.indexOf(sep) !== -1 || value.indexOf('"') !== -1 ||
+        value.indexOf('\n') !== -1 || value.indexOf('\r') !== -1) {
+      return '"' + value.replace(/"/g, '""') + '"';
+    }
+    return value;
+  }
+
+  function formatCsv(res, opts) {
+    opts = opts || {};
+    var includeAuthors = opts.authors !== false;
+    var reqLabel = opts.reqLabel || DEFAULT_REQUEST_LABEL;
+    var respLabel = opts.respLabel || DEFAULT_RESPONSE_LABEL;
+    var rows = [];
+    rows.push(includeAuthors ? '№;Автор;Текст' : '№;Текст');
+    for (var i = 0; i < res.messages.length; i++) {
+      var m = res.messages[i];
+      if (includeAuthors) {
+        var label = roleLabel(m.role, reqLabel, respLabel);
+        rows.push((i + 1) + ';' + csvEscape(label) + ';' + csvEscape(m.text));
+      } else {
+        rows.push((i + 1) + ';' + csvEscape(m.text));
+      }
+    }
+    return rows.join('\n') + '\n';
+  }
+
+  function formatMd(res, sourceName, opts) {
+    opts = opts || {};
+    var includeHeader = opts.header !== false;
+    var includeAuthors = opts.authors !== false;
+    var numbering = !!opts.numbering;
+    var reqLabel = opts.reqLabel || DEFAULT_REQUEST_LABEL;
+    var respLabel = opts.respLabel || DEFAULT_RESPONSE_LABEL;
+    var lines = [];
+    if (includeHeader) {
+      var stamp = opts.when || new Date().toLocaleString('ru-RU', { hour12: false });
+      lines.push('# Переписка');
+      lines.push('');
+      lines.push('_Извлечение сообщений из: ' + sourceName + ' · ' + stamp + '_');
+      lines.push('');
+    }
+    for (var i = 0; i < res.messages.length; i++) {
+      var m = res.messages[i];
+      if (includeAuthors) {
+        var label = roleLabel(m.role, reqLabel, respLabel);
+        var head = numbering ? ('=== ' + (i + 1) + '. ' + label + ' ===') : ('=== ' + label + ' ===');
+        lines.push('**' + head + '**');
+      } else if (numbering) {
+        lines.push('**=== ' + (i + 1) + ' ===**');
+      }
+      lines.push('');
+      lines.push(m.text);
+      lines.push('');
+    }
+    if (res.errors && res.errors.length) {
+      lines.push('## Ошибки при обработке');
+      lines.push('');
+      for (var k = 0; k < res.errors.length; k++) { lines.push('- ' + res.errors[k]); }
+      lines.push('');
+    }
+    return lines.join('\n').replace(/\s+$/, '') + '\n';
+  }
+
+  var HTML_CSS = ("body{margin:0;background:#0b0c0e;color:#e8ecf3;"
+    + "font:15px/1.6 'Segoe UI',Arial,sans-serif}"
+    + ".wrap{max-width:780px;margin:0 auto;padding:28px 20px 60px}"
+    + "h1{font-size:22px;margin:0 0 4px}"
+    + ".meta{color:#8a8f98;font-size:13px;margin:0 0 22px}"
+    + ".msg{border:1px solid #23252a;border-radius:8px;padding:12px 14px;"
+    + "margin:0 0 10px;background:#111318}"
+    + ".lbl{font-family:Consolas,'Courier New',monospace;font-size:11px;"
+    + "letter-spacing:.08em;margin:0 0 6px}"
+    + ".req .lbl{color:#8f97e8}.resp .lbl{color:#7fc99a}.srch .lbl{color:#d4940e}.file .lbl{color:#e58fb7}.unk .lbl{color:#8a8f98}"
+    + ".txt{white-space:pre-wrap;overflow-wrap:anywhere}"
+    + "@media print{body{background:#fff;color:#111}.msg{border-color:#ddd;"
+    + "background:#fff}.lbl{color:#666}}");
+
+  function escHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#x27;');
+  }
+
+  function formatHtml(res, sourceName, opts) {
+    opts = opts || {};
+    var includeHeader = opts.header !== false;
+    var includeAuthors = opts.authors !== false;
+    var reqLabel = opts.reqLabel || DEFAULT_REQUEST_LABEL;
+    var respLabel = opts.respLabel || DEFAULT_RESPONSE_LABEL;
+    var stamp = opts.when || new Date().toLocaleString('ru-RU', { hour12: false });
+    var parts = [];
+    parts.push('<!doctype html>');
+    parts.push('<html lang="ru">');
+    parts.push('<head>');
+    parts.push('<meta charset="utf-8">');
+    parts.push('<meta name="viewport" content="width=device-width, initial-scale=1">');
+    parts.push('<title>Переписка — ' + escHtml(sourceName) + '</title>');
+    parts.push('<style>' + HTML_CSS + '</style>');
+    parts.push('</head>');
+    parts.push('<body>');
+    parts.push('<div class="wrap">');
+    if (includeHeader) {
+      parts.push('<h1>Переписка</h1>');
+      parts.push('<p class="meta">' + escHtml(sourceName) + ' · сообщений: ' + res.messages.length + ' · ' + escHtml(stamp) + '</p>');
+    }
+    for (var i = 0; i < res.messages.length; i++) {
+      var m = res.messages[i];
+      var cls = m.role === 'request' ? 'req' : (m.role === 'response' ? 'resp' : (m.role === 'tool_search' ? 'srch' : (m.role === 'tool_file' ? 'file' : 'unk')));
+      if (includeAuthors) {
+        var label = roleLabel(m.role, reqLabel, respLabel);
+        parts.push('<article class="msg ' + cls + '"><div class="lbl">' + escHtml(label)
+          + '</div><div class="txt">' + escHtml(m.text) + '</div></article>');
+      } else {
+        parts.push('<article class="msg ' + cls + '"><div class="txt">' + escHtml(m.text) + '</div></article>');
+      }
+    }
+    if (res.errors && res.errors.length) {
+      parts.push('<h2>Ошибки при обработке</h2>');
+      parts.push('<ul>');
+      for (var k = 0; k < res.errors.length; k++) { parts.push('<li>' + escHtml(res.errors[k]) + '</li>'); }
+      parts.push('</ul>');
+    }
+    parts.push('</div>');
+    parts.push('</body>');
+    parts.push('</html>');
+    return parts.join('\n') + '\n';
+  }
+
+  function formatAny(fmt, res, sourceName, opts) {
+    fmt = (fmt || 'txt').toLowerCase();
+    if (fmt === 'csv') { return formatCsv(res, opts); }
+    if (fmt === 'md') { return formatMd(res, sourceName, opts); }
+    if (fmt === 'html') { return formatHtml(res, sourceName, opts); }
+    return formatOutput(res, sourceName, opts);
+  }
+
+  var api = {
+    DEFAULT_REQUEST_LABEL: DEFAULT_REQUEST_LABEL,
+    DEFAULT_RESPONSE_LABEL: DEFAULT_RESPONSE_LABEL,
+    OUTPUT_FORMATS: ['txt', 'csv', 'html', 'md'],
+    analyzeText: analyzeText,
+    formatOutput: formatOutput,
+    formatCsv: formatCsv,
+    formatMd: formatMd,
+    formatHtml: formatHtml,
+    formatAny: formatAny,
+    decodeBytes: decodeBytes,
+    methodLabel: methodLabel
+  };
+
+  if (typeof module !== 'undefined' && module.exports) { module.exports = api; }
+  global.ChatConverter = api;
+})(typeof window !== 'undefined' ? window : this);
+/* CONVERTER-ENGINE-END */
+</script>
+
+<script>
+(function () {
+  'use strict';
+
+  var CC = window.ChatConverter;
+  var MAX_BYTES = 200 * 1024 * 1024;
+  var PREVIEW_LIMIT = 200000;
+  var STORAGE_KEY = 'json2txt-web-v1';
+
+  var els = {
+    dropzone: document.getElementById('dropzone'),
+    fileInput: document.getElementById('fileInput'),
+    fileMeta: document.getElementById('fileMeta'),
+    optAuthors: document.getElementById('optAuthors'),
+    optHeader: document.getElementById('optHeader'),
+    optNumbered: document.getElementById('optNumbered'),
+    optReq: document.getElementById('optReq'),
+    optResp: document.getElementById('optResp'),
+    btnDownload: document.getElementById('btnDownload'),
+    dlLabel: document.getElementById('dlLabel'),
+    btnCopy: document.getElementById('btnCopy'),
+    btnReset: document.getElementById('btnReset'),
+    btnSample: document.getElementById('btnSample'),
+    statMessages: document.getElementById('statMessages'),
+    statReq: document.getElementById('statReq'),
+    statResp: document.getElementById('statResp'),
+    statSearch: document.getElementById('statSearch'),
+    statFile: document.getElementById('statFile'),
+    statErrors: document.getElementById('statErrors'),
+    statusLine: document.getElementById('statusLine'),
+    previewPre: document.getElementById('previewPre'),
+    alertBox: document.getElementById('alertBox'),
+    alertTitle: document.getElementById('alertTitle'),
+    alertText: document.getElementById('alertText'),
+    alertHint: document.getElementById('alertHint')
+  };
+
+  var state = { result: null, fileName: '', busy: false, outFormat: 'txt' };
+
+  var PLACEHOLDER = 'Здесь появится результат.\n\nВыберите JSON-файл или перетащите его в область слева — конвертер сразу покажет статистику и первые сообщения.';
+
+  var SAMPLE_NAME = 'example_chat.json';
+  var SAMPLE_JSON = JSON.stringify({
+    export_info: { app: 'example', exported_at: '2026-10-12T10:30:00', version: 1 },
+    dialogs: [
+      { id: 1, fragments: [
+        { type: 'REQUEST', content: 'Привет! Помоги, пожалуйста, разобраться с конвертером.' },
+        { type: 'RESPONSE', content: 'Привет! Конечно. Что нужно сделать?' }
+      ]},
+      { id: 2, fragments: [
+        { type: 'REQUEST', content: 'Хочу перенести папку на другой диск, но боюсь, что всё сломается.' },
+        { type: 'SEARCH', results: [
+          { title: 'Перенос программы на другой диск', url: 'https://example.com/move' }
+        ]},
+        { type: 'FILE', files: [
+          { file_name: 'otchet.pdf', file_size: 12345 }
+        ]},
+        { type: 'RESPONSE', content: 'Для новой версии это не проблема: она не использует виртуальное окружение — в ней нет абсолютных путей.' },
+        { type: 'REQUEST', content: 'Отлично, спасибо! Тогда переношу.' }
+      ]}
+    ]
+  }, null, 2);
+
+  /* ── настройки ── */
+  function loadOpts() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (saved && typeof saved === 'object') {
+        if (typeof saved.authors === 'boolean') { els.optAuthors.checked = saved.authors; }
+        if (typeof saved.header === 'boolean') { els.optHeader.checked = saved.header; }
+        if (typeof saved.numbered === 'boolean') { els.optNumbered.checked = saved.numbered; }
+        if (typeof saved.req === 'string') { els.optReq.value = saved.req; }
+        if (typeof saved.resp === 'string') { els.optResp.value = saved.resp; }
+        if (typeof saved.fmt === 'string' && CC.OUTPUT_FORMATS.indexOf(saved.fmt) !== -1) { state.outFormat = saved.fmt; }
+      }
+    } catch (e) {}
+  }
+  function saveOpts() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        authors: els.optAuthors.checked,
+        header: els.optHeader.checked,
+        numbered: els.optNumbered.checked,
+        req: els.optReq.value,
+        resp: els.optResp.value,
+        fmt: state.outFormat
+      }));
+    } catch (e) {}
+  }
+
+  /* ── интерфейс ── */
+  function setStatus(text, kind) {
+    els.statusLine.textContent = text;
+    els.statusLine.className = 'status' + (kind ? ' is-' + kind : '');
+  }
+  function showAlert(kind, title, text, hint) {
+    els.alertBox.hidden = false;
+    els.alertBox.className = 'alert' + (kind === 'warn' ? ' is-warn' : '');
+    els.alertTitle.textContent = title;
+    els.alertText.textContent = text;
+    els.alertHint.textContent = hint || '';
+    els.alertHint.hidden = !hint;
+  }
+  function hideAlert() { els.alertBox.hidden = true; }
+
+  function fmtSize(n) {
+    if (n < 1024) { return n + ' Б'; }
+    if (n < 1024 * 1024) { return (n / 1024).toFixed(1) + ' КБ'; }
+    return (n / (1024 * 1024)).toFixed(1) + ' МБ';
+  }
+
+  function currentOpts() {
+    return {
+      authors: els.optAuthors.checked,
+      header: els.optHeader.checked,
+      numbering: els.optNumbered.checked,
+      reqLabel: els.optReq.value || CC.DEFAULT_REQUEST_LABEL,
+      respLabel: els.optResp.value || CC.DEFAULT_RESPONSE_LABEL
+    };
+  }
+
+  function renderStats() {
+    var r = state.result;
+    if (!r) {
+      els.statMessages.textContent = '—'; els.statReq.textContent = '—';
+      els.statResp.textContent = '—'; els.statSearch.textContent = '—';
+      els.statFile.textContent = '—'; els.statErrors.textContent = '—';
+      els.statErrors.classList.remove('is-danger');
+      return;
+    }
+    els.statMessages.textContent = String(r.messages.length);
+    els.statReq.textContent = String(r.requestCount);
+    els.statResp.textContent = String(r.responseCount);
+    els.statSearch.textContent = String(r.searchCount || 0);
+    els.statFile.textContent = String(r.fileCount || 0);
+    els.statErrors.textContent = String(r.errors.length);
+    els.statErrors.classList.toggle('is-danger', r.errors.length > 0);
+  }
+
+  function renderPreview() {
+    var r = state.result;
+    if (!r || !r.messages.length) {
+      els.previewPre.innerHTML = '';
+      var span = document.createElement('span');
+      span.className = 'placeholder';
+      span.textContent = PLACEHOLDER;
+      els.previewPre.appendChild(span);
+      return;
+    }
+    var text = CC.formatAny(state.outFormat, r, state.fileName, currentOpts());
+    var note = '';
+    if (text.length > PREVIEW_LIMIT) {
+      text = text.slice(0, PREVIEW_LIMIT);
+      note = '\n\n… предпросмотр обрезан — полный текст будет в скачанном файле.';
+    }
+    els.previewPre.textContent = text + note;
+  }
+
+  function renderFileMeta() {
+    els.fileMeta.innerHTML = '';
+    if (!state.result) {
+      var ph = document.createElement('span');
+      ph.className = 'muted';
+      ph.style.fontSize = '13px';
+      ph.textContent = 'Файл не выбран';
+      els.fileMeta.appendChild(ph);
+      return;
+    }
+    var name = document.createElement('span');
+    name.className = 'file-name';
+    name.textContent = state.fileName;
+    els.fileMeta.appendChild(name);
+    var chip = document.createElement('span');
+    chip.className = 'chip';
+    chip.textContent = state.result.encoding;
+    els.fileMeta.appendChild(chip);
+  }
+
+  function setBusy(busy, statusText) {
+    state.busy = busy;
+    if (statusText) { setStatus(statusText, busy ? 'idle' : null); }
+    els.btnDownload.disabled = busy || !state.result || !state.result.messages.length;
+    els.btnCopy.disabled = els.btnDownload.disabled;
+  }
+
+  function renderFormats() {
+    var btns = document.querySelectorAll('#fmtSeg .btn[data-fmt]');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle('is-active', btns[i].getAttribute('data-fmt') === state.outFormat);
+    }
+    if (els.dlLabel) { els.dlLabel.textContent = 'Скачать ' + state.outFormat.toUpperCase(); }
+  }
+
+  function updateUi() {
+    renderFileMeta();
+    renderStats();
+    renderPreview();
+    renderFormats();
+    var ok = state.result && state.result.messages.length;
+    els.btnDownload.disabled = !ok;
+    els.btnCopy.disabled = !ok;
+  }
+
+  /* ── обработка файла ── */
+  function handleFile(file) {
+    if (!file || state.busy) { return; }
+    hideAlert();
+    if (file.size === 0) {
+      state.result = null; state.fileName = '';
+      updateUi();
+      setStatus('Файл пустой.', 'err');
+      showAlert('error', 'Файл пустой', '«' + file.name + '» — 0 байт.', 'Проверьте, что выгрузка сохранилась полностью.');
+      return;
+    }
+    if (file.size > MAX_BYTES) {
+      setStatus('Файл слишком большой.', 'err');
+      showAlert('error', 'Файл слишком большой', '«' + file.name + '» — ' + fmtSize(file.size) + '. Поддерживаются файлы до 200 МБ.',
+        'Разделите выгрузку на части или воспользуйтесь настольной версией.');
+      return;
+    }
+
+    setBusy(true, 'Читаю файл…');
+    var reader = new FileReader();
+    reader.onerror = function () {
+      setBusy(false);
+      setStatus('Не удалось прочитать файл.', 'err');
+      showAlert('error', 'Не удалось прочитать файл', 'Браузер не смог открыть «' + file.name + '».',
+        'Попробуйте скопировать файл в другую папку и выбрать снова.');
+    };
+    reader.onload = function (ev) {
+      window.setTimeout(function () {
+        try {
+          var dec = CC.decodeBytes(new Uint8Array(ev.target.result));
+          var res = CC.analyzeText(dec.text, function (m) { console.log('[converter]', m); });
+          res.encoding = dec.encoding;
+          state.result = res;
+          state.fileName = file.name;
+          updateUi();
+          setBusy(false);
+          if (res.messages.length) {
+            setStatus('Готово: ' + res.messages.length + ' сообщений · способ: ' + CC.methodLabel(res), 'ok');
+          } else {
+            setStatus('Сообщений не найдено.', 'warn');
+            showAlert('warn', 'Сообщений не найдено',
+              'Файл прочитан, но ни одной пары «fragments» с REQUEST/RESPONSE внутри не нашлось.',
+              'Проверьте, что это выгрузка переписки. Если структура нестандартная — напишите, добавим поддержку.');
+          }
+        } catch (e) {
+          setBusy(false);
+          setStatus('Ошибка разбора файла.', 'err');
+          showAlert('error', 'Ошибка разбора', String(e && e.message ? e.message : e),
+            'Попробуйте другой файл — или сообщите об этом, чтобы мы посмотрели.');
+        }
+      }, 30);
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  /* ── действия ── */
+  function download() {
+    if (!state.result || !state.result.messages.length) { return; }
+    var text = CC.formatAny(state.outFormat, state.result, state.fileName, currentOpts());
+    var types = { txt: 'text/plain;charset=utf-8', csv: 'text/csv;charset=utf-8',
+                  html: 'text/html;charset=utf-8', md: 'text/markdown;charset=utf-8' };
+    var payload = state.outFormat === 'csv' ? ['\ufeff', text] : [text];
+    var blob = new Blob(payload, { type: types[state.outFormat] || types.txt });
+    var base = state.fileName.replace(/\.json$/i, '');
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = base + '_clean.' + state.outFormat;
+    document.body.appendChild(a);
+    a.click();
+    window.setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    setStatus('Файл сохранён: ' + a.download, 'ok');
+  }
+
+  function copyText() {
+    if (!state.result || !state.result.messages.length) { return; }
+    var text = CC.formatAny(state.outFormat, state.result, state.fileName, currentOpts());
+    function done() {
+      var old = els.btnCopy.textContent;
+      els.btnCopy.textContent = 'Скопировано';
+      window.setTimeout(function () { els.btnCopy.textContent = old; }, 1600);
+      setStatus('Текст скопирован в буфер обмена.', 'ok');
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else { fallback(); }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); }
+      catch (e) { setStatus('Не удалось скопировать — скачайте файл.', 'err'); }
+      ta.remove();
+    }
+  }
+
+  function reset() {
+    state.result = null; state.fileName = '';
+    els.fileInput.value = '';
+    hideAlert();
+    updateUi();
+    setStatus('Ожидаю файл…', null);
+  }
+
+  function loadSample() {
+    hideAlert();
+    var res = CC.analyzeText(SAMPLE_JSON, function (m) { console.log('[converter]', m); });
+    state.result = res;
+    state.fileName = SAMPLE_NAME;
+    els.fileInput.value = '';
+    updateUi();
+    setStatus('Пример загружен: ' + res.messages.length + ' сообщений · способ: ' + CC.methodLabel(res), 'ok');
+  }
+
+  /* ── события ── */
+  els.fileInput.addEventListener('change', function () {
+    if (els.fileInput.files && els.fileInput.files[0]) { handleFile(els.fileInput.files[0]); }
+  });
+
+  ['dragenter', 'dragover'].forEach(function (t) {
+    els.dropzone.addEventListener(t, function (e) { e.preventDefault(); e.stopPropagation(); els.dropzone.classList.add('is-drag'); });
+  });
+  ['dragleave', 'drop'].forEach(function (t) {
+    els.dropzone.addEventListener(t, function (e) { e.preventDefault(); e.stopPropagation(); els.dropzone.classList.remove('is-drag'); });
+  });
+  els.dropzone.addEventListener('drop', function (e) {
+    var dt = e.dataTransfer;
+    if (dt && dt.files && dt.files.length) {
+      if (dt.files.length > 1) {
+        setStatus('Взял первый файл из ' + dt.files.length + '.', 'warn');
+      }
+      handleFile(dt.files[0]);
+    }
+  });
+  document.addEventListener('dragover', function (e) { e.preventDefault(); });
+  document.addEventListener('drop', function (e) { e.preventDefault(); });
+
+  els.btnDownload.addEventListener('click', download);
+  els.btnCopy.addEventListener('click', copyText);
+  els.btnReset.addEventListener('click', reset);
+  els.btnSample.addEventListener('click', loadSample);
+
+  var fmtBtns = document.querySelectorAll('#fmtSeg .btn[data-fmt]');
+  for (var fi = 0; fi < fmtBtns.length; fi++) {
+    (function (btn) {
+      btn.addEventListener('click', function () {
+        state.outFormat = btn.getAttribute('data-fmt');
+        saveOpts();
+        renderFormats();
+        renderPreview();
+      });
+    })(fmtBtns[fi]);
+  }
+
+  [els.optAuthors, els.optHeader, els.optNumbered].forEach(function (el) {
+    el.addEventListener('change', function () { saveOpts(); renderPreview(); });
+  });
+  [els.optReq, els.optResp].forEach(function (el) {
+    el.addEventListener('input', function () { saveOpts(); renderPreview(); });
+  });
+
+  loadOpts();
+  renderFormats();
+  updateUi();
+})();
+</script>
+</body>
+</html>
