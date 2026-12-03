@@ -130,3 +130,135 @@ web/index.html              браузерная версия
 ## Лицензия
 
 MIT — см. [LICENSE](LICENSE).
+
+<details>
+<summary>English version</summary>
+
+Converts a JSON chat export into readable text: **TXT, CSV, HTML or MD** — your choice.
+Portable, dependency-free, with a browser version.
+
+---
+
+## Why
+
+When I needed to pull my own chat history out of an export, I spent two days following
+links and trying "converters". 90% turned out to be dummies: they don't work, require
+extra software, or simply don't do what they promise. So I wrote my own — in Python,
+with no dependencies, doing one thing and doing it right away.
+
+## Features
+
+- **Four output formats:** TXT (default), CSV, HTML, MD — with a preview before saving.
+- **Three parsing modes in a chain:** strict JSON → recovery of a truncated file →
+  fallback regex parsing. The method used is shown in the log.
+- **Author labels:** `=== (you) ===` (REQUEST), `=== (me) ===` (RESPONSE),
+  `=== (search) ===` (SEARCH), `=== (file) ===` (FILE). Search results and attachments
+  are not lost.
+- **CSV for Excel:** UTF-8 with BOM, `;` delimiter, multi-line messages escaped
+  according to CSV rules.
+- **HTML chat page:** a single file, dark theme, easy to read and print to PDF.
+- **Overwrite protection:** instead of clobbering, it creates `name (2).txt`, `name (3).txt`.
+- **Settings next to the app:** `settings.json` travels with the folder.
+- **Command line:** the same engine without the window, for automation.
+- **Web version:** a single self-contained `web/index.html`, everything runs in the
+  browser, files are never uploaded.
+
+## Quick start
+
+1. Double-click **`Запуск.bat`** (launch).
+2. **"Select file…"** → pick your JSON export.
+3. In the "Export" card choose the format: **TXT / CSV / HTML / MD**.
+4. **"Process and save"** — `<name>_clean.<format>` appears next to the source file.
+
+No-window option: drag the JSON onto **`Конвертировать-файл.bat`** (convert file) —
+a TXT appears next to it.
+
+## Output formats
+
+| Format | What you get | Use it for |
+|---|---|---|
+| **TXT** | `=== (you) ===` / `=== (me) ===` blocks | reading, printing, archiving |
+| **CSV** | table "№;Author;Text" (UTF-8 with BOM, `;`) | Excel, search, analysis |
+| **HTML** | self-contained chat page | read in a browser, send, print to PDF |
+| **MD** | markdown with author labels | pasting into websites, a bridge to DOCX |
+
+**Why not DOCX or "native" PDF?** We don't mix tasks: turning text into documents is
+the job of the neighbouring DocConverter tool. The chain is `JSON → TXT → DOCX`, and
+PDF is produced by printing from the browser (the HTML version is the handiest).
+
+## Web version
+
+`web/index.html` is a fully self-contained page: UI and engine inside, no build step,
+no server. Open it by double-click; for a website, drop the file in place or embed it
+with `<iframe>`. There is a "Load example" button, and settings are remembered in the
+browser.
+
+## Command line
+
+```bat
+py -3 converter_core.py "path\to\file.json" [options]
+    --format csv        output format: txt (default), csv, html, md
+    -o out.csv          where to save (default: <name>_clean.<format> next to source)
+    --no-authors        no author labels
+    --no-header         no date header
+    --numbered          number messages
+    --labels "(you)|(me)" custom author labels
+```
+
+Check it on the bundled examples:
+
+```bat
+py -3 converter_core.py "example\example_chat.json"
+py -3 converter_core.py "example\example_chat.json" --format csv
+py -3 converter_core.py "example\example_chat.json" --format html
+```
+
+## Portability
+
+The old editions carried a `venv` and `.idea` folders with absolute paths: after a
+move they broke. This one has none of that:
+
+- no virtualenv at all — only the Python standard library;
+- every path is derived from the script file, batch files use `%~dp0`;
+- settings live in `settings.json` next to the app and move with it.
+
+Move the folder anywhere — double-clicking `Запуск.bat` keeps working.
+
+## Structure
+
+```
+main.py                     GUI application
+converter_core.py           engine: parsing + output formats + command line
+Запуск.bat                  launch the app
+Конвертировать-файл.bat     drag a JSON file → TXT next to it
+example/                    sample files: normal and broken
+web/index.html              browser version
+```
+
+`settings.json` is created on first run and is not committed.
+
+## Tested
+
+- Engine unit tests: **15/15** (normal, broken and truncated files, formats, overwrite, CLI).
+- Output format tests: **31/31** (CSV, MD, HTML, dispatcher, BOM, paths).
+- Python ↔ web parity: **4/4** — byte-for-byte identical output.
+- Real export: previously 74 of 1078 fragments were lost, now all are kept.
+
+## Version history
+
+| Edition | What changed |
+|---|---|
+| `Py` | first `fragments` parser, author labels, truncated-JSON recovery |
+| `Py_clean` | regex text parsing — rescued badly broken files |
+| `PyLight` | minimal parser without author labels |
+| `PyLight2` | authors + JSON recovery, but tied to `venv` and `.idea` |
+| `var5` | portable edition: no venv, dark UI, three parsing modes |
+| `var6` | output formats: CSV, HTML, MD |
+| `var7` | fixed loss of SEARCH and FILE fragments |
+| `var8` | web version brought to parity with var7: SEARCH/FILE, labels, counters |
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+</details>
