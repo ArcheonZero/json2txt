@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Converter JSON → TXT — редакция var10 «Portable GUI», релиз v1.1.0.
+Converter JSON → TXT — редакция var11 «Portable GUI», релиз v1.1.1.
 
 Что нового по сравнению с var8:
   * расширенный режим по галочке «Включать ссылки, размышления и частичные чтения»:
@@ -30,7 +30,7 @@ if APP_DIR not in sys.path:
 import converter_core as core  # noqa: E402
 
 APP_TITLE = "Converter JSON → TXT"
-APP_VERSION = "v1.1.0 · var10"
+APP_VERSION = "v1.1.1 · var11"
 SETTINGS_PATH = os.path.join(APP_DIR, "settings.json")
 
 # ── Палитра (тёмная, «инженерная») ───────────────────────────────────────────
@@ -263,10 +263,35 @@ class ConverterApp(tk.Tk):
 
         left = tk.Frame(header, bg=C["bg"])
         left.pack(side="left")
-        tk.Label(left, text="Converter JSON → TXT", bg=C["bg"], fg=C["text"],
-                 font=(FONT, 15, "bold")).pack(anchor="w")
-        tk.Label(left, text="Извлекает переписку из JSON-выгрузки — в текст, таблицу, HTML или markdown",
-                 bg=C["bg"], fg=C["muted"], font=(FONT, 9)).pack(anchor="w", pady=(3, 0))
+
+        logo_brand = tk.Frame(left, bg=C["bg"])
+        logo_brand.pack(side="left", padx=(0, 12))
+        _logo_path = os.path.join(APP_DIR, "logo.png")
+        _logo_img = None
+        try:
+            _logo_img = tk.PhotoImage(file=_logo_path)
+        except Exception:
+            _logo_img = None
+        if _logo_img is not None:
+            _logo_photo = _logo_img.subsample(max(1, _logo_img.width() // 80),
+                                              max(1, _logo_img.height() // 80))
+            _logo_label = tk.Label(logo_brand, image=_logo_photo, bg=C["bg"])
+            _logo_label.image = _logo_photo
+            _logo_label.pack(side="left")
+        else:
+            _logo_canvas = tk.Canvas(logo_brand, width=44, height=44, bg=C["bg"],
+                                     highlightthickness=0)
+            _logo_canvas.create_oval(2, 2, 42, 42, outline=C["accent"], width=2)
+            _logo_canvas.create_text(22, 22, text="AZ", fill=C["accent_text"],
+                                     font=(FONT, 14, "bold"))
+            _logo_canvas.pack(side="left")
+
+        head_txt = tk.Frame(left, bg=C["bg"])
+        head_txt.pack(side="left")
+        tk.Label(head_txt, text="Archeon Zero", bg=C["bg"], fg=C["text"],
+                 font=(FONT, 19, "bold")).pack(anchor="w")
+        tk.Label(head_txt, text="Converter JSON → TXT — конвертер переписки",
+                 bg=C["bg"], fg=C["muted"], font=(FONT, 10)).pack(anchor="w", pady=(4, 0))
 
         right = tk.Frame(header, bg=C["bg"])
         right.pack(side="right")

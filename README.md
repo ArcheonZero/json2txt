@@ -7,7 +7,7 @@
 **Веб-версия:** [конвертер на archeonzero.ru](https://archeonzero.ru/projects/tools/json2txt/converter.html) ·
 **Все релизы:** [releases](https://github.com/ArcheonZero/json2txt/releases)
 
-[![Release](https://img.shields.io/badge/release-v1.1.0-blue.svg)](https://github.com/ArcheonZero/json2txt/releases/latest)
+[![Release](https://img.shields.io/badge/release-v1.1.1-blue.svg)](https://github.com/ArcheonZero/json2txt/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python](https://img.shields.io/badge/python-3.8%2B-3776AB?logo=python&logoColor=white)
 ![No dependencies](https://img.shields.io/badge/dependencies-none-success)
@@ -140,7 +140,7 @@ web/index.html              браузерная версия
 | `var9` | ссылки, размышления и частичные чтения файлов попадают в вывод |
 | `var10` | расширенный режим по галочке: по умолчанию — как var8, с галочкой — всё |
 
-Публичные релизы: **v1.0.0** — редакция `var8`, **v1.1.0** — редакция `var10`.
+Публичные релизы: **v1.0.0** — редакция `var8`, **v1.1.0** — редакция `var10`, **v1.1.1** — редакция `var11`.
 
 ## Лицензия
 
@@ -284,7 +284,7 @@ web/index.html              browser version
 | `var9` | links, reasoning and partial file reads are exported |
 | `var10` | extended mode behind a checkbox: default as var8, ticked — everything |
 
-Public releases: **v1.0.0** — revision `var8`, **v1.1.0** — revision `var10`.
+Public releases: **v1.0.0** — revision `var8`, **v1.1.0** — revision `var10`, **v1.1.1** — revision `var11`.
 
 ## License
 

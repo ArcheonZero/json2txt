@@ -122,13 +122,11 @@ h3, .h3 { font-size: var(--fs-h3); font-weight: 590; line-height: 1.3; letter-sp
 .topnav-inner { display: flex; align-items: center; justify-content: space-between; padding-block: 13px; }
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand-mark {
-  width: 26px; height: 26px; display: grid; place-items: center;
-  border: 1px solid var(--border); border-radius: 7px;
-  background: var(--surface); color: var(--accent-strong);
+  width: 56px; height: 56px; object-fit: cover;
+  border-radius: 50%; flex: 0 0 auto;
 }
-.brand-mark svg { width: 15px; height: 15px; }
-.brand-name { font-weight: 590; font-size: 14.5px; letter-spacing: -0.01em; }
-.brand-note { color: var(--subtle); font-size: 12px; }
+.brand-name { font-weight: 600; font-size: 17px; letter-spacing: -0.01em; }
+.brand-note { color: var(--subtle); font-size: 12.5px; }
 .topnav-right { display: flex; align-items: center; gap: 10px; }
 
 /* ─── buttons ───────────────────────────────────────────────────────── */
@@ -334,19 +332,15 @@ h3, .h3 { font-size: var(--fs-h3); font-weight: 590; line-height: 1.3; letter-sp
 <header class="topnav" data-od-id="topnav">
   <div class="container topnav-inner">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M8 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2"/><path d="M9 12h6"/><path d="M12 9.5 14.5 12 12 14.5"/>
-        </svg>
-      </span>
+      <img class="brand-mark" src="https://github.com/ArcheonZero.png" alt="Archeon Zero" aria-label="Логотип Archeon Zero" />
       <div>
-        <div class="brand-name">Converter JSON → TXT</div>
-        <div class="brand-note">конвертер переписки</div>
+        <div class="brand-name">Archeon Zero</div>
+        <div class="brand-note">Converter JSON → TXT · конвертер переписки</div>
       </div>
     </div>
     <div class="topnav-right">
       <span class="chip">работает офлайн</span>
-      <span class="chip chip-accent">V1</span>
+      <span class="chip chip-accent">v1.1.1</span>
     </div>
   </div>
 </header>
@@ -535,7 +529,7 @@ h3, .h3 { font-size: var(--fs-h3); font-weight: 590; line-height: 1.3; letter-sp
 
 <footer class="pagefoot" data-od-id="footer">
   <div class="container row-between">
-    <span>Converter JSON → TXT — веб-версия · v1.1.0</span>
+    <span>Converter JSON → TXT — веб-версия · v1.1.1</span>
     <span class="meta">работает без сервера · файлы не загружаются</span>
   </div>
 </footer>
